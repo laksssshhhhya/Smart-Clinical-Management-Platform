@@ -49,8 +49,8 @@ async def lifespan(app: FastAPI):
     await close_mongo_connection()
 
 app = FastAPI(
-    title="CareSafe API",
-    description="FastAPI backend for CareSafe Healthcare Management System",
+    title="Smart Clinical Management Platform API",
+    description="FastAPI backend for Smart Clinical Management Platform",
     version="1.0.0",
     lifespan=lifespan
 )
@@ -259,7 +259,7 @@ async def create_prescription(
     pdf = FPDF()
     pdf.add_page()
     pdf.set_font("helvetica", "B", 16)
-    pdf.cell(0, 10, "CareSafe Medical Prescription", new_x="LMARGIN", new_y="NEXT", align="C")
+    pdf.cell(0, 10, "Smart Clinical Management Platform Prescription", new_x="LMARGIN", new_y="NEXT", align="C")
     
     pdf.set_font("helvetica", "", 12)
     pdf.cell(0, 10, f"Date: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}", new_x="LMARGIN", new_y="NEXT")

@@ -176,7 +176,7 @@ def render_patient_portal():
     with tab3:
         st.subheader("AI Health Summary")
         if st.button("Generate My Health Summary"):
-            with st.spinner("CareSafe AI is reviewing your records..."):
+            with st.spinner("Smart Clinical Management Platform AI is reviewing your records..."):
                 res = requests.get(f"{API_URL}/insights/summary/{st.session_state.user_id}", headers=get_headers())
                 if res.status_code == 200:
                     st.write(res.json().get("summary", "No summary could be generated."))
@@ -227,7 +227,7 @@ def render_doctor_portal():
             if not question:
                 st.error("Please enter a question.")
             else:
-                with st.spinner("Consulting CareSafe Assistant..."):
+                with st.spinner("Consulting Smart Clinical Management Platform Assistant..."):
                     res = requests.post(f"{API_URL}/insights/ask", json={"patient_id": patient_id, "question": question}, headers=get_headers())
                     if res.status_code == 200:
                         st.markdown(f"**Answer:**\n\n{res.json().get('answer', 'No answer yielded.')}")

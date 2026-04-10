@@ -24,7 +24,7 @@ async def upload_file_to_cloudinary(file_path: str, resource_type: str = "auto")
         response = cloudinary.uploader.upload(
             file_path, 
             resource_type=res_type,
-            folder="caresafe_records",
+            folder="smart_clinical_records",
             use_filename=True
         )
         return {
