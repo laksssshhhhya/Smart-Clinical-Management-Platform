@@ -1,4 +1,4 @@
-# 🏥 Smart Clinical Management Platform
+# Smart Clinical Management Platform
 
 Welcome to the **Smart Clinical Management Platform**! This project is a streamlined healthcare management system designed to make interactions between patients and doctors simpler, safer, and much smarter. It bridges the gap between medical record keeping, AI-powered health summaries, and seamless daily clinical tasks.
 
@@ -6,15 +6,15 @@ With a focus on simplicity and usability, the Smart Clinical Management Platform
 
 ---
 
-## ✨ What does the Smart Clinical Management Platform do?
+## What does the Smart Clinical Management Platform do?
 
 *   **Role-Based Access**: Dedicated portals for Patients and Doctors, providing the right tools for the right people.
 *   **Medical Record Uploads**: Patients can securely upload lab reports, imaging, and prescriptions (powered by Cloudinary).
 *   **AI-Powered Summaries**: Utilizing the Groq API and LangChain, complex medical reports are instantly summarized into easily digestible insights.
 *   **Digital Prescriptions**: Doctors can write, issue, and manage digital prescriptions directly through the app.
-*   **Vector Search & RAG**: Efficiently answering health-related queries specific to a patient's medical history.
+*   **Context-Aware Q&A**: Efficiently answering health-related queries by directly consulting a patient's medical history and extracted records.
 
-## 🛠️ The Tech Stack
+## The Tech Stack
 
 The application is split into two cleanly separated layers:
 
@@ -26,7 +26,7 @@ The application is split into two cleanly separated layers:
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 
 ```text
 smart-clinical/
@@ -44,7 +44,7 @@ smart-clinical/
 
 ---
 
-## 🚀 How to Run the Project Locally
+## How to Run the Project Locally
 
 Running the Smart Clinical Management Platform on your local machine is straightforward. Follow the steps below sequentially.
 
@@ -106,5 +106,5 @@ streamlit run app.py
 
 ---
 
-## 🤝 Contributing
+## Contributing
 Want to make the project better? Feel free to fork the repository and submit a Pull Request! Any fixes, styling improvements, or new features are highly appreciated.
