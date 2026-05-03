@@ -2,6 +2,7 @@ import streamlit as st
 import time
 import requests
 import pandas as pd
+import datetime
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -82,18 +83,25 @@ def render_login():
             new_role = st.selectbox("I am a...", ["patient", "doctor"])
             
             if new_role == "patient":
-                dob = st.date_input("Date of Birth", value=None)
+                min_date = datetime.date(1950, 1, 1)
+                max_date = datetime.date.today()
+                dob = st.date_input("Date of Birth", value=None, min_value=min_date, max_value=max_date)
                 spec, license_no = None, None
             else:
                 dob = None
                 spec = st.text_input("Specialization")
                 license_no = st.text_input("License Number")
             
+            st.markdown("---")
+            consent = st.checkbox("I agree to the Privacy Policy and explicitly consent to AI processing of my medical records for clinical summaries.")
+            
             submitted = st.form_submit_button("Sign Up")
             
             if submitted:
                 if not new_name or not new_email or not len(new_password) >= 6:
                     st.error("Please fill all required fields correctly (Password min 6 chars).")
+                elif not consent:
+                    st.error("You must agree to the Privacy Policy and consent to data processing to register.")
                 else:
                     with st.spinner("Registering..."):
                         data = {"name": new_name, "email": new_email, "password": new_password, "role": new_role, "phone": new_phone}
@@ -127,6 +135,22 @@ def render_patient_portal():
             st.write(f"**Phone:** {user_info.get('phone', 'N/A')}")
             dob = user_info.get('dateOfBirth')
             st.write(f"**DOB:** {dob[:10]}" if dob else "**DOB:** N/A")
+            
+        st.divider()
+        if st.button("🗑️ Delete My Account & All Data", type="primary"):
+            with st.spinner("Deleting all your data securely..."):
+                del_res = requests.delete(f"{API_URL}/users/me", headers=get_headers())
+                if del_res.status_code == 200:
+                    st.success("Account and all data successfully deleted!")
+                    time.sleep(2)
+                    st.session_state.token = None
+                    st.session_state.role = None
+                    st.session_state.user_id = None
+                    st.session_state.user_info = None
+                    st.session_state.current_page = "Login"
+                    st.rerun()
+                else:
+                    st.error("Failed to delete account.")
 
     tab1, tab2, tab3 = st.tabs(["My Records", "Upload Document", "Health Summary"])
     
@@ -203,15 +227,54 @@ def render_doctor_portal():
             st.write(f"**Phone:** {user_info.get('phone', 'N/A')}")
             st.write(f"**Specialization:** {user_info.get('specialization', 'N/A')}")
 
-    patient_id = st.text_input("Enter Patient ID (e.g. PAT123456 or MongoDB Object ID)")
-    if not patient_id:
+    patient_id_input = st.text_input("Enter Patient ID (e.g. PAT123456 or MongoDB Object ID)")
+    if not patient_id_input:
         st.info("Please enter a Patient ID to begin consulting.")
         return
+
+    # Fetch patient details to validate
+    with st.spinner("Fetching patient details..."):
+        res = requests.get(f"{API_URL}/users/patient/{patient_id_input}", headers=get_headers())
+        if res.status_code != 200:
+            st.error("Patient not found. Please check the ID.")
+            return
+        
+        patient_data = res.json()
+        patient_id = patient_data["id"]
+
+    # Show patient details
+    with st.expander(f"👤 Patient Details: {patient_data.get('name', 'Unknown')}", expanded=True):
+        col1, col2 = st.columns(2)
+        with col1:
+            st.write(f"**Patient ID:** `{patient_data.get('patientId', 'N/A')}`")
+            st.write(f"**Email:** {patient_data.get('email', 'N/A')}")
+        with col2:
+            st.write(f"**Phone:** {patient_data.get('phone', 'N/A')}")
+            dob = patient_data.get('dateOfBirth')
+            st.write(f"**DOB:** {dob[:10]}" if dob else "**DOB:** N/A")
+
+    # Show patient documents
+    with st.expander("📁 Patient Documents", expanded=False):
+        doc_res = requests.get(f"{API_URL}/documents/patient/{patient_id}", headers=get_headers())
+        if doc_res.status_code == 200:
+            docs = doc_res.json()
+            if docs:
+                df = pd.DataFrame(docs)
+                df["uploadDate"] = pd.to_datetime(df["uploadDate"]).dt.strftime('%Y-%m-%d %H:%M')
+                st.dataframe(
+                    df[["fileName", "fileType", "uploadDate", "doctorName", "fileUrl"]], 
+                    use_container_width=True,
+                    column_config={"fileUrl": st.column_config.LinkColumn("Document Link", display_text="📄 View Document")}
+                )
+            else:
+                st.info("No medical records found.")
+        else:
+            st.error("Failed to load documents.")
 
     tab1, tab2, tab3 = st.tabs(["AI Clinical Summary", "Decision Support Q&A", "Create Prescription"])
     
     with tab1:
-        st.subheader(f"Patient Summary: {patient_id}")
+        st.subheader(f"Patient Summary: {patient_data.get('patientId', patient_id)}")
         if st.button("Fetch Comprehensive Summary"):
             with st.spinner("Analyzing patient records using LangChain & Groq..."):
                 res = requests.get(f"{API_URL}/insights/summary/{patient_id}", headers=get_headers())

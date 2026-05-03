@@ -3,6 +3,7 @@ import requests
 import tempfile
 import os
 import base64
+import re
 from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage
 from langchain_core.prompts import PromptTemplate
@@ -99,8 +100,19 @@ def _get_llm():
         api_key=settings.GROQ_API_KEY
     )
 
+def redact_pii(text: str) -> str:
+    if not text:
+        return text
+    # Redact Emails
+    text = re.sub(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}', '[REDACTED_EMAIL]', text)
+    # Redact Phone Numbers (Basic US/International formats)
+    text = re.sub(r'\(?\b[0-9]{3}\)?[-. ]?[0-9]{3}[-. ]?[0-9]{4}\b', '[REDACTED_PHONE]', text)
+    # Redact DOB / Dates formatted like MM/DD/YYYY or YYYY-MM-DD
+    text = re.sub(r'\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b|\b\d{4}[/-]\d{1,2}[/-]\d{1,2}\b', '[REDACTED_DATE]', text)
+    return text
+
 def _format_docs(docs):
-    return "\n\n".join(doc.page_content for doc in docs)
+    return "\n\n".join(redact_pii(doc.page_content) for doc in docs)
 
 async def get_patient_history_summary(db, patient_id: str) -> str:
     cursor = db["medical_records"].find({"patientId": patient_id}).sort("uploadDate", 1)
@@ -120,7 +132,8 @@ async def get_patient_history_summary(db, patient_id: str) -> str:
     try:
         llm = _get_llm()
         prompt = PromptTemplate.from_template(
-            "You are an expert AI clinical assistant. Review the following medical records of a patient and provide a comprehensive but concise summary of their medical history, chronologically. Highlight key diagnoses, medications, and potential risks.\n\n"
+            "You are an expert AI clinical assistant. Review the following medical records of a patient and provide a comprehensive but concise summary of their medical history, chronologically. Highlight key diagnoses, medications, and potential risks. Also, provide suggestions for drug medicines to use based on the patient's conditions.\n\n"
+            "IMPORTANT: You MUST include a clear warning sign stating that this summary and drug medicine suggestions are entirely AI-generated and the patient must consult a doctor before taking any medication.\n\n"
             "CRITICAL INSTRUCTION: If the provided Context does not contain any specific medical diagnoses, extracted text, or meaningful health information (for example, if it only shows 'Record Type: other' with no text), DO NOT hallucinate or makeup a patient's history. Instead, reply EXACTLY with: 'Insufficient medical data found in the uploaded documents. (Note: Image OCR extraction may be currently unavailable).'\n\nContext:\n{context}\n\nSummary:"
         )
         chain = prompt | llm

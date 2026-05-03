@@ -139,3 +139,16 @@ class PrescriptionCreate(BaseModel):
 class QuestionRequest(BaseModel):
     patient_id: str
     question: str
+
+class AuditLogDB(BaseModel):
+    id: str = Field(default_factory=lambda: str(ObjectId()), alias="_id")
+    actor_id: str
+    actor_role: str
+    action: str
+    target_patient_id: Optional[str] = None
+    timestamp: datetime = Field(default_factory=datetime.utcnow)
+
+    class Config:
+        populate_by_name = True
+        arbitrary_types_allowed = True
+        json_encoders = {ObjectId: str}

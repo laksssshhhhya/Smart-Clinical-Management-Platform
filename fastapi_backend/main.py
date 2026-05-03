@@ -42,6 +42,16 @@ async def close_mongo_connection():
 def get_database():
     return db_config.db
 
+async def log_audit(db, actor_id: str, actor_role: str, action: str, target_patient_id: Optional[str] = None):
+    audit_dict = {
+        "actor_id": actor_id,
+        "actor_role": actor_role,
+        "action": action,
+        "target_patient_id": target_patient_id,
+        "timestamp": datetime.datetime.utcnow()
+    }
+    await db["audit_logs"].insert_one(audit_dict)
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await connect_to_mongo()
@@ -168,6 +178,24 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends()):
 async def read_users_me(current_user: UserResponse = Depends(get_current_user)):
     return current_user
 
+@app.delete("/users/me", tags=["Users"])
+async def delete_user_me(current_user: UserResponse = Depends(get_current_user)):
+    db = get_database()
+    
+    # If patient, delete all their medical records and cloudinary files
+    if current_user.role == "patient":
+        cursor = db["medical_records"].find({"patientId": current_user.id})
+        records = await cursor.to_list(length=1000)
+        for r in records:
+            if r.get("cloudinaryPublicId"):
+                await delete_file_from_cloudinary(r["cloudinaryPublicId"])
+        await db["medical_records"].delete_many({"patientId": current_user.id})
+        
+    await db["users"].delete_one({"_id": ObjectId(current_user.id)})
+    await log_audit(db, current_user.id, current_user.role, "delete_account")
+    
+    return {"message": "User and all associated data successfully deleted."}
+
 @app.post("/documents/upload", response_model=MedicalRecordResponse, tags=["Documents"])
 async def upload_document(
     file: UploadFile = File(...),
@@ -225,6 +253,41 @@ async def get_patient_documents(current_user: UserResponse = Depends(get_current
     for r in records: r["id"] = str(r["_id"])
     return [MedicalRecordResponse(**r) for r in records]
 
+@app.get("/users/patient/{patient_id}", response_model=UserResponse, tags=["Users"])
+async def get_patient_details(patient_id: str, current_user: UserResponse = Depends(get_current_user)):
+    db = get_database()
+    if current_user.role != "doctor":
+        raise HTTPException(status_code=403, detail="Not authorized.")
+        
+    query = {"_id": ObjectId(patient_id)} if len(patient_id) == 24 else {"patientId": patient_id}
+    user = await db["users"].find_one(query)
+    
+    if not user:
+        raise HTTPException(status_code=404, detail="Patient not found.")
+        
+    user["id"] = str(user["_id"])
+    
+    await log_audit(db, current_user.id, current_user.role, "view_patient_profile", user["id"])
+    return UserResponse(**user)
+
+@app.get("/documents/patient/{patient_id}", response_model=List[MedicalRecordResponse], tags=["Documents"])
+async def get_specific_patient_documents(patient_id: str, current_user: UserResponse = Depends(get_current_user)):
+    db = get_database()
+    if current_user.role != "doctor":
+        raise HTTPException(status_code=403, detail="Not authorized.")
+        
+    query = {"_id": ObjectId(patient_id)} if len(patient_id) == 24 else {"patientId": patient_id}
+    user = await db["users"].find_one(query)
+    if not user:
+        raise HTTPException(status_code=404, detail="Patient not found.")
+        
+    cursor = db["medical_records"].find({"patientId": str(user["_id"])}).sort("uploadDate", -1)
+    records = await cursor.to_list(length=100)
+    for r in records: r["id"] = str(r["_id"])
+    
+    await log_audit(db, current_user.id, current_user.role, "view_patient_documents", str(user["_id"]))
+    return [MedicalRecordResponse(**r) for r in records]
+
 @app.get("/insights/summary/{patient_id}", tags=["Insights"])
 async def get_summary(patient_id: str, current_user: UserResponse = Depends(get_current_user)):
     if current_user.role != "doctor" and current_user.id != patient_id:
@@ -232,6 +295,7 @@ async def get_summary(patient_id: str, current_user: UserResponse = Depends(get_
         
     db = get_database()
     summary = await get_patient_history_summary(db, patient_id)
+    await log_audit(db, current_user.id, current_user.role, "generate_patient_summary", patient_id)
     return {"patient_id": patient_id, "summary": summary}
     
 @app.post("/insights/ask", tags=["Insights"])
@@ -241,6 +305,7 @@ async def ask_question(request: QuestionRequest, current_user: UserResponse = De
         
     db = get_database()
     answer = await ask_clinical_question(db, request.patient_id, request.question)
+    await log_audit(db, current_user.id, current_user.role, f"ask_ai_question: {request.question[:20]}...", request.patient_id)
     return {"answer": answer}
 
 @app.post("/prescriptions/", response_model=MedicalRecordResponse, tags=["Prescriptions"])
@@ -315,5 +380,7 @@ async def create_prescription(
     new_record = await db["medical_records"].insert_one(record_dict)
     created_record = await db["medical_records"].find_one({"_id": new_record.inserted_id})
     created_record["id"] = str(created_record["_id"])
+    
+    await log_audit(db, current_user.id, current_user.role, "create_prescription", str(patient["_id"]))
     
     return MedicalRecordResponse(**created_record)
